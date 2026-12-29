@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kolekcja Monster High</title>
+    <title>DOLLECTOR</title>
     <style>
         :root {
             --pink: #e91e63;
@@ -80,6 +80,7 @@
             display: flex;
             gap: 10px;
             justify-content: center;
+            flex-wrap: wrap;
         }
 
         .filter-btn {
@@ -120,12 +121,14 @@
         .doll-card h3 {
             margin: 0 0 5px 0;
             color: var(--pink);
+            word-break: break-word;
         }
 
         .doll-card p {
             margin: 3px 0;
             font-size: 0.9em;
             color: var(--gray);
+            word-break: break-word;
         }
 
         .badge {
@@ -133,7 +136,7 @@
             padding: 3px 8px;
             border-radius: 12px;
             font-size: 0.8em;
-            margin-top: 5px;
+            margin-top: 8px;
             font-weight: bold;
         }
 
@@ -153,12 +156,12 @@
 <body>
 
 <div class="container">
-    <h1>Kolekcja Monster High</h1>
+    <h1>DOLLECTOR</h1>
 
-    <div class="form-container">
+    <form class="form-container" id="dollForm">
         <div class="form-group">
             <label for="dollName">Nazwa postaci (np. Draculaura)</label>
-            <input type="text" id="dollName" placeholder="Wpisz imię lalki...">
+            <input type="text" id="dollName" placeholder="Wpisz imię lalki..." required>
         </div>
         <div class="form-group">
             <label for="dollSeries">Seria (np. Basic G1, Skull Shores)</label>
@@ -175,19 +178,28 @@
             <label for="dollImage">URL Zdjęcia (opcjonalnie)</label>
             <input type="url" id="dollImage" placeholder="https://link-do-zdjecia.jpg">
         </div>
-        <button onclick="addDoll()">Dodaj Lalkę</button>
-    </div>
+        <button type="submit">Dodaj Lalkę</button>
+    </form>
 
     <div class="filters">
-        <button class="filter-btn active" onclick="filterDolls('all', this)">Wszystkie</button>
-        <button class="filter-btn" onclick="filterDolls('owned', this)">W kolekcji</button>
-        <button class="filter-btn" onclick="filterDolls('wishlist', this)">Lista życzeń</button>
+        <button type="button" class="filter-btn active" data-filter="all">Wszystkie</button>
+        <button type="button" class="filter-btn" data-filter="owned">W kolekcji</button>
+        <button type="button" class="filter-btn" data-filter="wishlist">Lista życzeń</button>
     </div>
 
     <div class="doll-grid" id="dollList"></div>
 </div>
 
 <script>
+    const FALLBACK_IMAGE =
+        'data:image/svg+xml;utf8,' +
+        encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">' +
+            '<rect width="400" height="300" fill="#2b2b2b"/>' +
+            '<text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#aaaaaa" font-family="Segoe UI, sans-serif" font-size="22">DOLLECTOR</text>' +
+            '</svg>'
+        );
+
     let dolls = JSON.parse(localStorage.getItem('mh_dolls')) || [];
     let currentFilter = 'all';
 
@@ -195,44 +207,51 @@
         localStorage.setItem('mh_dolls', JSON.stringify(dolls));
     }
 
-    function addDoll() {
-        const name = document.getElementById('dollName').value.trim();
-        const series = document.getElementById('dollSeries').value.trim();
-        const status = document.getElementById('dollStatus').value;
-        const image = document.getElementById('dollImage').value.trim();
-
-        if (!name) {
-            alert('Proszę podać nazwę postaci!');
-            return;
+    function isSafeUrl(url) {
+        try {
+            const parsed = new URL(url);
+            return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+        } catch {
+            return false;
         }
+    }
+
+    function addDoll(event) {
+        event.preventDefault();
+
+        const nameInput = document.getElementById('dollName');
+        const seriesInput = document.getElementById('dollSeries');
+        const statusInput = document.getElementById('dollStatus');
+        const imageInput = document.getElementById('dollImage');
+
+        const name = nameInput.value.trim();
+        const series = seriesInput.value.trim();
+        const status = statusInput.value;
+        const image = imageInput.value.trim();
+
+        if (!name) return;
 
         const newDoll = {
             id: Date.now(),
             name,
             series: series || 'Nieokreślona',
             status,
-            image: image || 'https://via.placeholder.com/200x200?text=MH+Doll'
+            image: isSafeUrl(image) ? image : FALLBACK_IMAGE
         };
 
         dolls.push(newDoll);
         saveDolls();
         renderDolls();
 
-        document.getElementById('dollName').value = '';
-        document.getElementById('dollSeries').value = '';
-        document.getElementById('dollImage').value = '';
+        nameInput.value = '';
+        seriesInput.value = '';
+        imageInput.value = '';
+        nameInput.focus();
     }
 
     function deleteDoll(id) {
         dolls = dolls.filter(d => d.id !== id);
         saveDolls();
-        renderDolls();
-    }
-
-    function filterDolls(filter, btn) {
-        currentFilter = filter;
-        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
         renderDolls();
     }
 
@@ -249,18 +268,49 @@
         filteredDolls.forEach(doll => {
             const card = document.createElement('div');
             card.className = 'doll-card';
-            card.innerHTML = `
-                <div>
-                    <img src="${doll.image}" alt="${doll.name}" onerror="this.src='https://via.placeholder.com/200x200?text=Brak+Zdjecia'">
-                    <h3>${doll.name}</h3>
-                    <p>Seria: ${doll.series}</p>
-                    <span class="badge ${doll.status}">${doll.status === 'owned' ? 'W kolekcji' : 'Lista życzeń'}</span>
-                </div>
-                <button class="btn-delete" onclick="deleteDoll(${doll.id})">Usuń</button>
-            `;
+
+            const top = document.createElement('div');
+
+            const img = document.createElement('img');
+            img.src = isSafeUrl(doll.image) ? doll.image : FALLBACK_IMAGE;
+            img.alt = doll.name;
+            img.addEventListener('error', () => {
+                img.src = FALLBACK_IMAGE;
+            });
+
+            const title = document.createElement('h3');
+            title.textContent = doll.name;
+
+            const series = document.createElement('p');
+            series.textContent = `Seria: ${doll.series}`;
+
+            const badge = document.createElement('span');
+            badge.className = `badge ${doll.status === 'wishlist' ? 'wishlist' : 'owned'}`;
+            badge.textContent = doll.status === 'wishlist' ? 'Lista życzeń' : 'W kolekcji';
+
+            top.append(img, title, series, badge);
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'btn-delete';
+            delBtn.textContent = 'Usuń';
+            delBtn.addEventListener('click', () => deleteDoll(doll.id));
+
+            card.append(top, delBtn);
             listContainer.appendChild(card);
         });
     }
+
+    document.getElementById('dollForm').addEventListener('submit', addDoll);
+
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            currentFilter = btn.dataset.filter;
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            renderDolls();
+        });
+    });
 
     renderDolls();
 </script>
