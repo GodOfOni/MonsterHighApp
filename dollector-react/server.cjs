@@ -1,11 +1,31 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { exec } = require('child_process');
+const { exec, execSync } = require('child_process');
 
 const DIST = path.join(__dirname, 'dist');
 const PORT = 5173;
 const PROFILE = path.join(process.env.LOCALAPPDATA, 'DollectorEdgeProfile');
+const URL = `http://127.0.0.1:${PORT}/`;
+
+function killPortHolder(port) {
+  try {
+    const out = execSync(`netstat -ano | findstr :${port}`, { encoding: 'utf8' });
+    const pids = new Set(
+      out
+        .split(/\r?\n/)
+        .map((line) => line.trim().split(/\s+/).pop())
+        .filter((pid) => pid && /^\d+$/.test(pid) && Number(pid) !== process.pid && Number(pid) !== 0)
+    );
+    for (const pid of pids) {
+      execSync(`taskkill /PID ${pid} /F`);
+    }
+  } catch (_) {}
+}
+
+function openEdge() {
+  exec(`start "" msedge --user-data-dir="${PROFILE}" --app="${URL}"`);
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -19,7 +39,6 @@ const MIME = {
   '.woff2': 'font/woff2'
 };
 
-// Skrypt wstrzykiwany do strony: wysyła ping co 1.5s, żeby serwer wiedział, że okno żyje
 const HEARTBEAT_SCRIPT = `
 <script>
   setInterval(() => fetch('/__ping', { method: 'POST', keepalive: true }).catch(() => {}), 1500);
@@ -55,11 +74,20 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(filePath).pipe(res);
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  exec(`start "" msedge --user-data-dir="${PROFILE}" --app="http://127.0.0.1:${PORT}/"`);
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    killPortHolder(PORT);
+    setTimeout(() => server.listen(PORT, '127.0.0.1'), 300);
+  } else {
+    fs.writeFileSync(path.join(__dirname, 'server-error.log'), String(err.stack || err));
+    process.exit(1);
+  }
 });
 
-// Jeśli okno zostało zamknięte (brak pingu przez 4 sekundy), wyłącz serwer
+server.listen(PORT, '127.0.0.1', () => {
+  openEdge();
+});
+
 setInterval(() => {
   if (clientConnected && Date.now() - lastPing > 4000) {
     process.exit(0);
